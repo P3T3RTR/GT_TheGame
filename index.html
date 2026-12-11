@@ -587,6 +587,22 @@ class Guy {
 /* ================= VOICE ================= */
 let soundOn = ls.get("hs_sound", true);
 function updSoundBtn(){ $("#soundBtn").textContent = soundOn ? "🔊 Voice on" : "🔇 Voice off"; }
+/* Pick the same kind of voice on every computer: a male English voice.
+   Mac: Daniel / Arthur · Windows Edge: Ryan / Thomas / Guy (Natural) · Windows: George / David / Mark · Chrome: Google UK English Male */
+const VOICE_PREFS = [/^Daniel/i, /Ryan.*Natural/i, /Thomas.*Natural/i, /Google UK English Male/i, /\bGeorge\b/i,
+                     /^Arthur/i, /Guy.*Natural/i, /Microsoft Ryan/i, /Oliver/i, /\bDavid\b/i, /\bMark\b/i, /^Alex$/i, /^Fred$/i];
+let chosenVoice = null;
+function pickVoice(){
+  if (!("speechSynthesis" in window)) return null;
+  const vs = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+  for (const p of VOICE_PREFS){ const v = vs.find(v => p.test(v.name)); if (v) return v; }
+  return vs.find(v => /^en-GB/i.test(v.lang)) || vs[0] || null;
+}
+if ("speechSynthesis" in window){
+  chosenVoice = pickVoice();
+  speechSynthesis.addEventListener("voiceschanged", () => { chosenVoice = pickVoice(); });
+}
+
 /* resolves when the line has been spoken (or straight away when voice is off) */
 function speak(text, o = {}){
   return new Promise(res => {
@@ -595,7 +611,9 @@ function speak(text, o = {}){
     try{
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = "en-GB"; u.rate = o.rate || 1.05; u.pitch = o.pitch || 0.95;
+      if (!chosenVoice) chosenVoice = pickVoice();
+      if (chosenVoice){ u.voice = chosenVoice; u.lang = chosenVoice.lang; } else u.lang = "en-GB";
+      u.rate = o.rate || 1.05; u.pitch = o.pitch || 0.95;
       u.onend = fin; u.onerror = fin;
       setTimeout(fin, 1500 + text.length * 90);   // safety net if the browser never fires onend
       speechSynthesis.speak(u);
