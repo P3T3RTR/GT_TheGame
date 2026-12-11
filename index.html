@@ -228,72 +228,239 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:0 20px 24px}
 <script>
 /* ================= CONFIG ================= */
 const CONFIG = {
-  SUPABASE_URL: "",       // e.g. "https://abcd1234.supabase.co"  (leave empty = leaderboard per browser)
-  SUPABASE_ANON_KEY: "",  // the project's public anon key
+  SUPABASE_URL: "https://lggvdfvsnzalaeejyzdi.supabase.co",           // shared global leaderboard
+  SUPABASE_ANON_KEY: "sb_publishable_az-4kMJsDGvtWgLIsAHzKg_N839eg_W", // public "publishable" key, safe in a web page
   BOARD_SIZE: 10
 };
 
-/* ================= QUESTIONS (HS 2022) =================
-   t: c = chapter (2-digit), h = heading (4-digit), s = subheading (6-digit)
-   a: correct code, w: two wrong answers                                  */
-const Q = [
-  // ---- Levels 1–15: Chapters ----
-  {t:"c", d:"Live animals", a:"01", w:["02","03"]},
-  {t:"c", d:"Coffee, tea, maté and spices", a:"09", w:["21","08"]},
-  {t:"c", d:"Pharmaceutical products", a:"30", w:["29","38"]},
-  {t:"c", d:"Nuclear reactors, boilers, machinery and mechanical appliances; parts thereof", a:"84", w:["85","90"]},
-  {t:"c", d:"Vehicles other than railway or tramway rolling stock, and parts and accessories thereof", a:"87", w:["86","88"]},
-  {t:"c", d:"Plastics and articles thereof", a:"39", w:["40","38"]},
-  {t:"c", d:"Iron and steel", a:"72", w:["73","76"]},
-  {t:"c", d:"Toys, games and sports requisites; parts and accessories thereof", a:"95", w:["96","94"]},
-  {t:"c", d:"Beverages, spirits and vinegar", a:"22", w:["20","21"]},
-  {t:"c", d:"Furniture; bedding, mattresses, cushions; luminaires and lighting fittings; prefabricated buildings", a:"94", w:["44","95"]},
-  {t:"c", d:"Optical, photographic, cinematographic, measuring, checking, precision, medical or surgical instruments and apparatus", a:"90", w:["85","91"]},
-  {t:"c", d:"Articles of apparel and clothing accessories, knitted or crocheted", a:"61", w:["62","63"]},
-  {t:"c", d:"Organic chemicals", a:"29", w:["28","38"]},
-  {t:"c", d:"Rubber and articles thereof", a:"40", w:["39","64"]},
-  {t:"c", d:"Ores, slag and ash", a:"26", w:["25","27"]},
+/* ================= QUESTION POOLS (HS 2022) =================
+   Every game draws a random set: 15 chapters (levels 1–15), 20 headings (16–35)
+   and 15 subheadings (36–50). Questions seen in the previous game are put at the
+   back of the line, so each go feels different.
+   Format: [correct code, description, wrong code, wrong code]                */
+const POOL = {
+  c: [ // ---- 2-digit chapters ----
+    ["01","Live animals","02","03"],
+    ["02","Meat and edible meat offal","16","01"],
+    ["03","Fish and crustaceans, molluscs and other aquatic invertebrates","16","02"],
+    ["04","Dairy produce; birds' eggs; natural honey; edible products of animal origin, not elsewhere specified","19","21"],
+    ["06","Live trees and other plants; bulbs, roots and the like; cut flowers and ornamental foliage","07","12"],
+    ["07","Edible vegetables and certain roots and tubers","08","20"],
+    ["08","Edible fruit and nuts; peel of citrus fruit or melons","07","20"],
+    ["09","Coffee, tea, maté and spices","21","08"],
+    ["10","Cereals","11","19"],
+    ["11","Products of the milling industry; malt; starches; inulin; wheat gluten","10","19"],
+    ["16","Preparations of meat, of fish, of crustaceans, molluscs or other aquatic invertebrates, or of insects","02","03"],
+    ["17","Sugars and sugar confectionery","18","21"],
+    ["18","Cocoa and cocoa preparations","17","09"],
+    ["19","Preparations of cereals, flour, starch or milk; pastrycooks' products","11","21"],
+    ["20","Preparations of vegetables, fruit, nuts or other parts of plants","07","21"],
+    ["21","Miscellaneous edible preparations","20","38"],
+    ["22","Beverages, spirits and vinegar","20","21"],
+    ["24","Tobacco and manufactured tobacco substitutes; products intended for inhalation without combustion","21","85"],
+    ["25","Salt; sulphur; earths and stone; plastering materials, lime and cement","26","68"],
+    ["26","Ores, slag and ash","25","27"],
+    ["27","Mineral fuels, mineral oils and products of their distillation; bituminous substances; mineral waxes","28","38"],
+    ["28","Inorganic chemicals; compounds of precious metals, of rare-earth metals, of radioactive elements","29","38"],
+    ["29","Organic chemicals","28","38"],
+    ["30","Pharmaceutical products","29","38"],
+    ["31","Fertilisers","28","38"],
+    ["32","Tanning or dyeing extracts; dyes, pigments, paints and varnishes; putty; inks","33","38"],
+    ["33","Essential oils and resinoids; perfumery, cosmetic or toilet preparations","34","30"],
+    ["34","Soap, organic surface-active agents, washing preparations, lubricating preparations, artificial waxes, candles","33","38"],
+    ["38","Miscellaneous chemical products","29","36"],
+    ["39","Plastics and articles thereof","40","38"],
+    ["40","Rubber and articles thereof","39","64"],
+    ["41","Raw hides and skins (other than furskins) and leather","42","43"],
+    ["42","Articles of leather; saddlery and harness; travel goods, handbags and similar containers","41","64"],
+    ["44","Wood and articles of wood; wood charcoal","94","45"],
+    ["48","Paper and paperboard; articles of paper pulp, of paper or of paperboard","47","49"],
+    ["49","Printed books, newspapers, pictures and other products of the printing industry; manuscripts, typescripts and plans","48","97"],
+    ["52","Cotton","53","55"],
+    ["61","Articles of apparel and clothing accessories, knitted or crocheted","62","63"],
+    ["62","Articles of apparel and clothing accessories, not knitted or crocheted","61","63"],
+    ["63","Other made up textile articles; sets; worn clothing and worn textile articles; rags","62","56"],
+    ["64","Footwear, gaiters and the like; parts of such articles","65","42"],
+    ["65","Headgear and parts thereof","64","63"],
+    ["69","Ceramic products","68","70"],
+    ["70","Glass and glassware","69","68"],
+    ["71","Natural or cultured pearls, precious or semi-precious stones, precious metals; imitation jewellery; coin","83","96"],
+    ["72","Iron and steel","73","76"],
+    ["73","Articles of iron or steel","72","83"],
+    ["74","Copper and articles thereof","75","76"],
+    ["76","Aluminium and articles thereof","74","79"],
+    ["84","Nuclear reactors, boilers, machinery and mechanical appliances; parts thereof","85","90"],
+    ["85","Electrical machinery and equipment; sound recorders and reproducers, television image and sound recorders and reproducers","84","90"],
+    ["87","Vehicles other than railway or tramway rolling stock, and parts and accessories thereof","86","88"],
+    ["88","Aircraft, spacecraft, and parts thereof","89","84"],
+    ["90","Optical, photographic, cinematographic, measuring, checking, precision, medical or surgical instruments and apparatus","85","91"],
+    ["91","Clocks and watches and parts thereof","90","71"],
+    ["92","Musical instruments; parts and accessories of such articles","95","85"],
+    ["93","Arms and ammunition; parts and accessories thereof","36","87"],
+    ["94","Furniture; bedding, mattresses, cushions; luminaires and lighting fittings; prefabricated buildings","44","95"],
+    ["95","Toys, games and sports requisites; parts and accessories thereof","96","94"],
+    ["96","Miscellaneous manufactured articles","95","83"]
+  ],
+  h: [ // ---- 4-digit headings ----
+    ["0102","Live bovine animals","0101","0104"],
+    ["0201","Meat of bovine animals, fresh or chilled","0202","0203"],
+    ["0207","Meat and edible offal of poultry, fresh, chilled or frozen","0203","0210"],
+    ["0306","Crustaceans, whether in shell or not, live, fresh, chilled, frozen, dried, salted or in brine","0307","0302"],
+    ["0406","Cheese and curd","0405","0403"],
+    ["0409","Natural honey","0410","1702"],
+    ["0702","Tomatoes, fresh or chilled","0709","2002"],
+    ["0803","Bananas, including plantains, fresh or dried","0804","0805"],
+    ["0805","Citrus fruit, fresh or dried","0806","0804"],
+    ["0901","Coffee, whether or not roasted or decaffeinated; coffee husks and skins; coffee substitutes containing coffee","0902","2101"],
+    ["0902","Tea, whether or not flavoured","0901","0903"],
+    ["1001","Wheat and meslin","1003","1101"],
+    ["1201","Soya beans, whether or not broken","1507","2304"],
+    ["1507","Soya-bean oil and its fractions, whether or not refined, but not chemically modified","1201","1511"],
+    ["1701","Cane or beet sugar and chemically pure sucrose, in solid form","1702","1704"],
+    ["1704","Sugar confectionery (including white chocolate), not containing cocoa","1806","1701"],
+    ["1806","Chocolate and other food preparations containing cocoa","1704","1805"],
+    ["1905","Bread, pastry, cakes, biscuits and other bakers' wares","1902","1904"],
+    ["2009","Fruit or nut juices and vegetable juices, unfermented and not containing added spirit","2202","2206"],
+    ["2202","Waters containing added sugar or flavoured, and other non-alcoholic beverages (not fruit or vegetable juices)","2201","2009"],
+    ["2203","Beer made from malt","2206","2204"],
+    ["2204","Wine of fresh grapes, including fortified wines; grape must","2206","2208"],
+    ["2208","Undenatured ethyl alcohol of less than 80% vol; spirits, liqueurs and other spirituous beverages","2207","2204"],
+    ["2402","Cigars, cheroots, cigarillos and cigarettes, of tobacco or of tobacco substitutes","2401","2403"],
+    ["2523","Portland cement, aluminous cement, slag cement, supersulphate cement and similar hydraulic cements","2522","6810"],
+    ["2709","Petroleum oils and oils obtained from bituminous minerals, crude","2710","2711"],
+    ["2710","Petroleum oils, other than crude (including motor gasoline, diesel and lubricating oils)","2709","2711"],
+    ["2711","Petroleum gases and other gaseous hydrocarbons (e.g. LNG, propane, butane)","2710","2804"],
+    ["3002","Human or animal blood for therapeutic uses; antisera; vaccines, toxins, cultures of micro-organisms; cell cultures","3004","3006"],
+    ["3004","Medicaments put up in measured doses or in forms or packings for retail sale","3003","3002"],
+    ["3303","Perfumes and toilet waters","3304","3307"],
+    ["3304","Beauty or make-up preparations and preparations for the care of the skin, including sunscreen; manicure preparations","3303","3305"],
+    ["3808","Insecticides, rodenticides, fungicides, herbicides, disinfectants and similar products, put up for retail sale","3824","2930"],
+    ["3926","Other articles of plastics","3923","3924"],
+    ["4011","New pneumatic tyres, of rubber","4012","4013"],
+    ["4202","Trunks, suitcases, briefcases, handbags, wallets and similar containers","4203","4205"],
+    ["4407","Wood sawn or chipped lengthwise, sliced or peeled, of a thickness exceeding 6 mm","4403","4412"],
+    ["4818","Toilet paper, handkerchiefs, tissues and towels of paper, in rolls of a width not exceeding 36 cm or cut to size","4803","4823"],
+    ["6109","T-shirts, singlets and other vests, knitted or crocheted","6110","6205"],
+    ["6203","Men's or boys' suits, ensembles, jackets, blazers, trousers and shorts, NOT knitted or crocheted","6103","6204"],
+    ["6204","Women's or girls' suits, ensembles, jackets, dresses, skirts, trousers and shorts, NOT knitted or crocheted","6104","6203"],
+    ["6402","Other footwear with outer soles and uppers of rubber or plastics (not waterproof footwear)","6401","6403"],
+    ["6403","Footwear with outer soles of rubber, plastics or leather and uppers of leather","6402","6404"],
+    ["6910","Ceramic sinks, wash basins, baths, bidets, water closet pans and similar sanitary fixtures","6907","3922"],
+    ["7102","Diamonds, whether or not worked, but not mounted or set","7103","7113"],
+    ["7108","Gold (including gold plated with platinum), unwrought, semi-manufactured or in powder form","7106","7113"],
+    ["7113","Articles of jewellery and parts thereof, of precious metal or of metal clad with precious metal","7117","7108"],
+    ["7208","Flat-rolled products of iron or non-alloy steel, width 600 mm or more, hot-rolled, not clad, plated or coated","7209","7210"],
+    ["7308","Structures and parts of structures of iron or steel (e.g. bridges, towers, lattice masts)","7307","9406"],
+    ["7601","Unwrought aluminium","7604","7602"],
+    ["8415","Air conditioning machines, comprising a motor-driven fan and elements for changing temperature and humidity","8418","8414"],
+    ["8418","Refrigerators, freezers and other refrigerating or freezing equipment; heat pumps other than those of 8415","8415","8419"],
+    ["8429","Self-propelled bulldozers, angledozers, graders, levellers, scrapers, mechanical shovels, excavators and road rollers","8430","8426"],
+    ["8443","Printing machinery; other printers, copying machines and facsimile machines","8471","8472"],
+    ["8422","Dish washing machines; machinery for filling, closing, sealing or labelling bottles, cans and other containers","8450","8479"],
+    ["8471","Automatic data-processing machines and units thereof; magnetic or optical readers","8473","8517"],
+    ["8481","Taps, cocks, valves and similar appliances for pipes, boiler shells, tanks, vats or the like","8413","7307"],
+    ["8504","Electrical transformers, static converters (for example, rectifiers) and inductors","8501","8507"],
+    ["8507","Electric accumulators, including separators therefor","8506","8504"],
+    ["8516","Electric water heaters, hair dryers, electric smoothing irons, microwave ovens and other electrothermic domestic appliances","8509","8419"],
+    ["8517","Telephone sets, including smartphones and other telephones for cellular networks or for other wireless networks","8525","8471"],
+    ["8523","Discs, tapes, solid-state non-volatile storage devices, smart cards and other media for recording","8471","8542"],
+    ["8528","Monitors and projectors, not incorporating television reception apparatus; reception apparatus for television","8525","8521"],
+    ["8542","Electronic integrated circuits","8541","8534"],
+    ["8544","Insulated wire, cable and other insulated electric conductors; optical fibre cables made up of individually sheathed fibres","8536","9001"],
+    ["8701","Tractors (other than tractors of heading 8709)","8704","8429"],
+    ["8703","Motor cars and other motor vehicles principally designed for the transport of persons (fewer than 10), including station wagons and racing cars","8702","8704"],
+    ["8704","Motor vehicles for the transport of goods","8703","8705"],
+    ["8708","Parts and accessories of the motor vehicles of headings 8701 to 8705","8714","8483"],
+    ["8711","Motorcycles (including mopeds) and cycles fitted with an auxiliary motor","8712","8703"],
+    ["8802","Other aircraft (e.g. helicopters, aeroplanes), except unmanned aircraft; spacecraft and suborbital launch vehicles","8806","8807"],
+    ["8901","Cruise ships, excursion boats, ferry-boats, cargo ships, barges and similar vessels for the transport of persons or goods","8903","8906"],
+    ["9018","Instruments and appliances used in medical, surgical, dental or veterinary sciences","9019","9022"],
+    ["9101","Wrist-watches, pocket-watches and other watches, with case of precious metal or of metal clad with precious metal","9102","9105"],
+    ["9401","Seats (other than those of heading 9402), whether or not convertible into beds","9403","9404"],
+    ["9403","Other furniture and parts thereof","9401","9404"],
+    ["9405","Luminaires and lighting fittings, including searchlights and spotlights","8539","9403"],
+    ["9503","Tricycles, scooters, pedal cars and similar wheeled toys; dolls; other toys; puzzles of all kinds","9504","9506"],
+    ["9504","Video game consoles and machines, table or parlour games, billiards, playing cards","9503","9506"],
+    ["9619","Sanitary towels (pads) and tampons, napkins (diapers) and napkin liners for babies, and similar articles","4818","9603"]
+  ],
+  s: [ // ---- 6-digit subheadings ----
+    ["8507.60","Electric accumulators: lithium-ion","8507.50","8507.80"],
+    ["8517.13","Smartphones","8517.14","8517.62"],
+    ["8471.30","Portable automatic data-processing machines, weighing not more than 10 kg, with at least a CPU, a keyboard and a display (laptops)","8471.41","8471.50"],
+    ["0202.30","Frozen meat of bovine animals, boneless","0201.30","0202.20"],
+    ["0901.11","Coffee, not roasted, not decaffeinated","0901.12","0901.21"],
+    ["2204.10","Sparkling wine","2204.21","2206.00"],
+    ["2208.30","Whiskies","2208.20","2208.40"],
+    ["6109.10","T-shirts, singlets and other vests, knitted or crocheted, of cotton","6109.90","6205.20"],
+    ["0902.30","Black tea (fermented) and partly fermented tea, in immediate packings of a content not exceeding 3 kg","0902.40","0902.10"],
+    ["8703.23","Passenger cars with only a spark-ignition piston engine, cylinder capacity exceeding 1,500 cc but not exceeding 3,000 cc","8703.22","8703.32"],
+    ["8703.80","Passenger motor vehicles with only an electric motor for propulsion","8703.60","8703.40"],
+    ["8806.22","Unmanned aircraft for remote-controlled flight only, maximum take-off weight more than 250 g but not more than 7 kg","8806.92","8806.21"],
+    ["6110.12","Jerseys, pullovers, cardigans and similar articles, knitted or crocheted, of Kashmir (cashmere) goats","6110.11","6110.19"],
+    ["8411.12","Turbo-jets of a thrust exceeding 25 kN","8411.11","8411.22"],
+    ["8541.43","Photovoltaic cells assembled in modules or made up into panels","8541.42","8541.41"],
+    ["0803.90","Bananas, fresh or dried, other than plantains","0803.10","0804.30"],
+    ["0805.10","Oranges, fresh or dried","0805.21","0805.50"],
+    ["0804.40","Avocados, fresh or dried","0804.50","0810.90"],
+    ["0901.21","Coffee, roasted, not decaffeinated","0901.22","0901.11"],
+    ["1006.30","Semi-milled or wholly milled rice, whether or not polished or glazed","1006.20","1006.40"],
+    ["1806.32","Chocolate in blocks, slabs or bars (2 kg or less), not filled","1806.31","1806.20"],
+    ["2202.10","Waters, including mineral and aerated waters, containing added sugar or flavoured (e.g. cola)","2201.10","2202.99"],
+    ["2204.21","Wine of fresh grapes (not sparkling), in containers holding 2 litres or less","2204.22","2204.29"],
+    ["2208.60","Vodka","2208.50","2208.90"],
+    ["2402.20","Cigarettes containing tobacco","2402.10","2403.19"],
+    ["2404.12","Products for inhalation without combustion, not containing tobacco, containing nicotine (e.g. nicotine e-liquid)","2404.11","8543.40"],
+    ["2710.12","Light petroleum oils and preparations (e.g. motor gasoline)","2710.19","2710.20"],
+    ["2711.11","Natural gas, liquefied (LNG)","2711.21","2711.12"],
+    ["3002.41","Vaccines for human medicine","3002.42","3004.90"],
+    ["3304.10","Lip make-up preparations","3304.20","3304.30"],
+    ["3305.10","Shampoos","3305.90","3401.30"],
+    ["4011.10","New pneumatic tyres of rubber, of a kind used on motor cars (including station wagons and racing cars)","4011.20","4011.40"],
+    ["4202.21","Handbags with outer surface of leather or of composition leather","4202.22","4202.11"],
+    ["6203.42","Men's or boys' trousers and shorts (e.g. jeans), of cotton, not knitted or crocheted","6203.43","6204.62"],
+    ["6404.11","Sports footwear (tennis, basketball, training shoes) with outer soles of rubber or plastics and uppers of textile materials","6402.19","6404.19"],
+    ["7108.12","Gold, non-monetary, in other unwrought forms (not powder)","7108.13","7108.20"],
+    ["8415.10","Air conditioning machines of a kind designed to be fixed to a window, wall, ceiling or floor, self-contained or split-system","8415.20","8415.81"],
+    ["8418.10","Combined refrigerator-freezers, fitted with separate external doors or drawers","8418.21","8418.30"],
+    ["8418.61","Heat pumps other than air conditioning machines of heading 8415","8418.69","8415.81"],
+    ["8443.32","Printers (printing only, not multifunction) capable of connecting to a computer or to a network","8443.31","8471.60"],
+    ["8450.11","Fully-automatic household washing machines, dry linen capacity not exceeding 10 kg","8450.12","8450.20"],
+    ["8471.60","Input or output units of computers, whether or not containing storage units (e.g. a keyboard presented separately)","8471.70","8471.80"],
+    ["8504.40","Static converters (e.g. a laptop power adapter or phone charger)","8504.31","8507.60"],
+    ["8517.62","Machines for the reception, conversion and transmission of voice, images or other data, including switching and routing apparatus (e.g. Wi-Fi router)","8517.13","8517.69"],
+    ["8523.52","Smart cards","8523.51","8542.31"],
+    ["8528.72","Reception apparatus for television, other, colour (e.g. a flat-screen smart TV)","8528.52","8528.62"],
+    ["8539.52","Light-emitting diode (LED) lamps","8539.51","8541.41"],
+    ["8542.31","Electronic integrated circuits: processors and controllers","8542.32","8542.33"],
+    ["8544.42","Electric conductors for a voltage not exceeding 1,000 V, fitted with connectors (e.g. a USB cable)","8544.49","8544.70"],
+    ["8701.21","Road tractors for semi-trailers, with only a compression-ignition (diesel) piston engine","8701.24","8704.22"],
+    ["8703.60","Passenger vehicles with both a spark-ignition engine and an electric motor, chargeable by plugging in (plug-in hybrids)","8703.40","8703.70"],
+    ["8704.60","Goods vehicles with only an electric motor for propulsion (e.g. an electric delivery van)","8703.80","8704.21"],
+    ["8708.30","Brakes and servo-brakes and parts thereof, for motor vehicles","8708.40","8708.99"],
+    ["8711.60","Motorcycles and cycles with an electric motor for propulsion","8711.10","8712.00"],
+    ["9018.31","Syringes, with or without needles","9018.32","9018.39"],
+    ["9004.10","Sunglasses","9004.90","9003.11"],
+    ["9504.50","Video game consoles and machines (other than coin-operated)","9503.00","8471.30"],
+    ["9506.62","Inflatable balls (e.g. a football)","9506.61","9506.69"],
+    ["0406.10","Fresh (unripened or uncured) cheese, including whey cheese, and curd (e.g. mozzarella)","0406.90","0406.30"],
+    ["0302.14","Atlantic salmon and Danube salmon, fresh or chilled (whole fish, not fillets)","0303.13","0304.41"]
+  ]
+};
+const LEVELS = [["c",15],["h",20],["s",15]];
+const TOTAL = LEVELS.reduce((n,[,k]) => n + k, 0); // 50
 
-  // ---- Levels 16–35: Headings ----
-  {t:"h", d:"Wine of fresh grapes, including fortified wines; grape must", a:"2204", w:["2206","2208"]},
-  {t:"h", d:"Motor cars and other motor vehicles principally designed for the transport of persons (other than those of heading for 10 or more persons), including station wagons and racing cars", a:"8703", w:["8702","8704"]},
-  {t:"h", d:"Automatic data-processing machines and units thereof; magnetic or optical readers", a:"8471", w:["8473","8517"]},
-  {t:"h", d:"Telephone sets, including smartphones and other telephones for cellular networks or for other wireless networks", a:"8517", w:["8525","8471"]},
-  {t:"h", d:"Bananas, including plantains, fresh or dried", a:"0803", w:["0804","0805"]},
-  {t:"h", d:"Coffee, whether or not roasted or decaffeinated; coffee husks and skins; coffee substitutes containing coffee", a:"0901", w:["0902","2101"]},
-  {t:"h", d:"Men's or boys' suits, ensembles, jackets, blazers, trousers and shorts, NOT knitted or crocheted", a:"6203", w:["6103","6204"]},
-  {t:"h", d:"Medicaments consisting of mixed or unmixed products, put up in measured doses or in forms or packings for retail sale", a:"3004", w:["3003","3002"]},
-  {t:"h", d:"Other footwear with outer soles and uppers of rubber or plastics (not waterproof footwear)", a:"6402", w:["6401","6403"]},
-  {t:"h", d:"Electric accumulators, including separators therefor", a:"8507", w:["8506","8504"]},
-  {t:"h", d:"Self-propelled bulldozers, angledozers, graders, levellers, scrapers, mechanical shovels, excavators and road rollers", a:"8429", w:["8430","8426"]},
-  {t:"h", d:"Unwrought aluminium", a:"7601", w:["7604","7602"]},
-  {t:"h", d:"Portland cement, aluminous cement, slag cement, supersulphate cement and similar hydraulic cements", a:"2523", w:["2522","6810"]},
-  {t:"h", d:"Petroleum oils and oils obtained from bituminous minerals, crude", a:"2709", w:["2710","2711"]},
-  {t:"h", d:"Diamonds, whether or not worked, but not mounted or set", a:"7102", w:["7103","7113"]},
-  {t:"h", d:"Wrist-watches, pocket-watches and other watches, with case of precious metal or of metal clad with precious metal", a:"9101", w:["9102","9105"]},
-  {t:"h", d:"Monitors and projectors, not incorporating television reception apparatus; reception apparatus for television", a:"8528", w:["8525","8521"]},
-  {t:"h", d:"Toilet paper, handkerchiefs, tissues and towels of paper, in rolls of a width not exceeding 36 cm or cut to size", a:"4818", w:["4803","4823"]},
-  {t:"h", d:"Electric water heaters, hair dryers, electric smoothing irons, microwave ovens and other electrothermic domestic appliances", a:"8516", w:["8509","8419"]},
-  {t:"h", d:"Insecticides, rodenticides, fungicides, herbicides, disinfectants and similar products, put up for retail sale", a:"3808", w:["3824","2930"]},
-
-  // ---- Levels 36–50: Subheadings ----
-  {t:"s", d:"Electric accumulators: lithium-ion", a:"8507.60", w:["8507.50","8507.80"]},
-  {t:"s", d:"Smartphones", a:"8517.13", w:["8517.14","8517.62"]},
-  {t:"s", d:"Portable automatic data-processing machines, weighing not more than 10 kg, consisting of at least a CPU, a keyboard and a display (laptops)", a:"8471.30", w:["8471.41","8471.50"]},
-  {t:"s", d:"Frozen meat of bovine animals, boneless", a:"0202.30", w:["0201.30","0202.20"]},
-  {t:"s", d:"Coffee, not roasted, not decaffeinated", a:"0901.11", w:["0901.12","0901.21"]},
-  {t:"s", d:"Sparkling wine", a:"2204.10", w:["2204.21","2206.00"]},
-  {t:"s", d:"Whiskies", a:"2208.30", w:["2208.20","2208.40"]},
-  {t:"s", d:"T-shirts, singlets and other vests, knitted or crocheted, of cotton", a:"6109.10", w:["6109.90","6205.20"]},
-  {t:"s", d:"Black tea (fermented) and partly fermented tea, in immediate packings of a content not exceeding 3 kg", a:"0902.30", w:["0902.40","0902.10"]},
-  {t:"s", d:"Passenger motor cars with only a spark-ignition internal combustion piston engine, cylinder capacity exceeding 1,500 cc but not exceeding 3,000 cc", a:"8703.23", w:["8703.22","8703.32"]},
-  {t:"s", d:"Passenger motor vehicles with only an electric motor for propulsion", a:"8703.80", w:["8703.60","8703.40"]},
-  {t:"s", d:"Unmanned aircraft designed for remote-controlled flight only, maximum take-off weight more than 250 g but not more than 7 kg", a:"8806.22", w:["8806.92","8806.21"]},
-  {t:"s", d:"Jerseys, pullovers, cardigans and similar articles, knitted or crocheted, of Kashmir (cashmere) goats", a:"6110.12", w:["6110.11","6110.19"]},
-  {t:"s", d:"Turbo-jets of a thrust exceeding 25 kN", a:"8411.12", w:["8411.11","8411.22"]},
-  {t:"s", d:"Photovoltaic cells assembled in modules or made up into panels", a:"8541.43", w:["8541.42","8541.41"]}
-];
-const TOTAL = Q.length;
+/* builds a fresh run of 50 questions; questions from the previous game go to the back */
+function buildRun(){
+  const last = new Set(ls.get("hs_lastrun", []));
+  const run = [];
+  for (const [t, n] of LEVELS){
+    const fresh = shuffle(POOL[t].filter(q => !last.has(q[0])));
+    const seen  = shuffle(POOL[t].filter(q =>  last.has(q[0])));
+    for (const [a, d, w1, w2] of [...fresh, ...seen].slice(0, n)) run.push({ t, a, d, w:[w1, w2] });
+  }
+  ls.set("hs_lastrun", run.map(q => q.a));
+  return run;
+}
 const TIERS = {
   c:{label:"Chapter · 2-digit",    prompt:"Which HS chapter covers:"},
   h:{label:"Heading · 4-digit",    prompt:"Which 4-digit HS heading covers:"},
@@ -652,7 +819,7 @@ function renderBoard(){
 }
 
 /* ================= GAME STATE ================= */
-const state = { name:"", i:0, score:0, playing:false, locked:false, topScore:0, topName:null, announced:false, saved:false };
+const state = { name:"", run:[], i:0, score:0, playing:false, locked:false, topScore:0, topName:null, announced:false, saved:false };
 const introGuy = new Guy($("#introGuy"));
 const cameoGuy = new Guy($("#cameoGuy"));
 
@@ -694,7 +861,7 @@ $("#nameForm").addEventListener("submit", e => {
 function startGame(name){
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   Object.assign(state, {
-    name, i:0, score:0, playing:true, locked:false, announced:false, saved:false,
+    name, run: buildRun(), i:0, score:0, playing:true, locked:false, announced:false, saved:false,
     topScore: board[0] ? board[0].score : 0,
     topName:  board[0] ? board[0].name  : null
   });
@@ -706,7 +873,7 @@ function startGame(name){
 }
 
 function showQ(){
-  const q = Q[state.i], tier = TIERS[q.t];
+  const q = state.run[state.i], tier = TIERS[q.t];
   $("#lvl").innerHTML = `Level ${state.i + 1} <small>/ ${TOTAL}</small>`;
   const tierEl = $("#tier"); tierEl.className = "tier " + q.t; tierEl.textContent = tier.label;
   $("#prompt").textContent = tier.prompt;
@@ -730,7 +897,7 @@ document.addEventListener("keydown", e => {
 async function answer(btn){
   if (state.locked) return;
   state.locked = true;
-  const q = Q[state.i];
+  const q = state.run[state.i];
   const all = [...$("#opts").querySelectorAll(".opt")];
   all.forEach(b => b.disabled = true);
   const right = all.find(b => b.dataset.code === q.a);
