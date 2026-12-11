@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The EY Global Trade HS code Challenge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<!--
+  ============================================================
+  HS CODE CHALLENGE: single-file game for GitHub Pages
+  ============================================================
+  LEADERBOARD
+  By default the leaderboard is saved in the player's own browser
+  (localStorage). GitHub Pages is static hosting, so to get ONE shared
+  leaderboard for everybody, create a free Supabase project and fill in
+  SUPABASE_URL and SUPABASE_ANON_KEY in the CONFIG block in the script below.
+
+  Run this SQL in Supabase (SQL editor):
+
+    create table leaderboard (
+      id bigint generated always as identity primary key,
+      name text not null check (char_length(name) between 1 and 20),
+      score int not null check (score between 0 and 50),
+      created_at timestamptz default now()
+    );
+    alter table leaderboard enable row level security;
+    create policy "anyone can read"   on leaderboard for select using (true);
+    create policy "anyone can insert" on leaderboard for insert with check (true);
+
+  Codes are based on the Harmonized System, 2022 edition (HS 2022).
+  ============================================================
+-->
+<style>
+:root{
+  --bg:#0b1724; --panel:#12263b; --panel2:#183150; --line:#24425f;
+  --ink:#eef3f8; --muted:#9fb3c8; --amber:#ffb703; --green:#2ec27e; --red:#ef476f;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  min-height:100vh; font-family:'Bricolage Grotesque',system-ui,sans-serif; color:var(--ink);
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,.022) 0 2px, transparent 2px 30px),
+    radial-gradient(ellipse at 15% 0%, #1b3a5c 0%, var(--bg) 60%);
+  background-attachment:fixed;
+}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 28px;border-bottom:1px solid var(--line);max-width:1240px;margin:0 auto}
+.logo{font-weight:800;font-size:22px;letter-spacing:.3px;display:flex;align-items:center;gap:10px}
+.logo .box{width:30px;height:22px;border-radius:4px;background:repeating-linear-gradient(90deg,var(--amber) 0 4px,#e09e00 4px 7px)}
+.logo span{color:var(--amber)}
+.iconbtn{background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer}
+.iconbtn:hover{border-color:var(--amber)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;padding:24px 28px 40px;max-width:1240px;margin:0 auto;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:1fr;padding:16px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.hidden{display:none!important}
+
+/* ---------- intro ---------- */
+.intro{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:center}
+@media (max-width:640px){.intro{grid-template-columns:1fr;justify-items:center}}
+.guywrap{width:250px;max-width:70vw}
+.guy{width:100%;height:auto;display:block;overflow:visible}
+.bubble{position:relative;background:#fff;color:#10202f;border-radius:18px;padding:18px 22px;font-size:26px;font-weight:800;line-height:1.25;min-height:84px}
+.bubble::before{content:"";position:absolute;left:-16px;top:36px;border:10px solid transparent;border-right:16px solid #fff;border-left:0}
+@media (max-width:640px){.bubble::before{left:50%;top:-16px;border:10px solid transparent;border-bottom:16px solid #fff;border-top:0;transform:translateX(-50%)}}
+.caret{display:inline-block;width:3px;height:1em;background:#10202f;margin-left:2px;vertical-align:-3px;animation:caret .8s steps(1) infinite}
+@keyframes caret{50%{opacity:0}}
+.nameform{margin-top:20px;opacity:0;transform:translateY(8px);transition:.45s ease;pointer-events:none}
+.nameform.show{opacity:1;transform:none;pointer-events:auto}
+.nameform label{display:block;color:var(--muted);font-size:14px;margin-bottom:8px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+input[type=text]{flex:1;min-width:180px;background:var(--bg);border:2px solid var(--line);color:var(--ink);border-radius:12px;padding:14px 16px;font:inherit;font-size:18px;outline:none}
+input[type=text]:focus{border-color:var(--amber)}
+.btn{background:var(--amber);color:#1a1300;border:0;border-radius:12px;padding:14px 22px;font:inherit;font-weight:800;font-size:18px;cursor:pointer;transition:transform .1s}
+.btn:hover{transform:translateY(-1px)} .btn:active{transform:translateY(1px)}
+.hint{color:var(--muted);font-size:14px;margin-top:12px;line-height:1.5}
+.result{margin-top:18px;border-radius:14px;padding:14px 16px;background:rgba(239,71,111,.12);border:1px solid rgba(239,71,111,.4);font-size:15px;line-height:1.5}
+.result.win{background:rgba(46,194,126,.12);border-color:rgba(46,194,126,.45)}
+.result b{font-family:'JetBrains Mono',monospace}
+
+/* ---------- game ---------- */
+.topline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lvl{font-weight:800;font-size:28px}
+.lvl small{color:var(--muted);font-weight:600;font-size:16px}
+.tier{font-size:13px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:6px 12px;border-radius:999px;border:1px solid}
+.tier.c{color:#7fd3ff;border-color:#2f6c8f;background:rgba(127,211,255,.08)}
+.tier.h{color:var(--amber);border-color:#8a6a10;background:rgba(255,183,3,.08)}
+.tier.s{color:#ff8fab;border-color:#8a3a50;background:rgba(255,143,171,.08)}
+.progress{height:8px;background:var(--bg);border-radius:99px;margin:16px 0 22px;overflow:hidden;border:1px solid var(--line)}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fd3ff,var(--amber) 55%,#ff8fab);transition:width .5s ease}
+.prompt{color:var(--muted);font-size:16px;margin-bottom:8px}
+.desc{font-size:24px;font-weight:600;line-height:1.35;min-height:96px;background:var(--panel2);border-left:4px solid var(--amber);padding:16px 18px;border-radius:10px}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px}
+@media (max-width:640px){.opts{grid-template-columns:1fr}}
+.opt{position:relative;background:var(--bg);border:2px solid var(--line);color:var(--ink);border-radius:14px;padding:22px 10px;font-family:'JetBrains Mono',monospace;font-size:28px;font-weight:700;cursor:pointer;transition:border-color .15s,transform .1s,background .2s}
+.opt:hover:not(:disabled){border-color:var(--amber);transform:translateY(-2px)}
+.opt .k{position:absolute;top:8px;left:10px;font-size:11px;color:var(--muted);font-weight:500}
+.opt:disabled{cursor:default}
+.opt.right{background:rgba(46,194,126,.18);border-color:var(--green);color:#bff3d9}
+.opt.wrong{background:rgba(239,71,111,.18);border-color:var(--red);color:#ffc7d3;animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.feedback{min-height:28px;margin-top:18px;font-weight:700;font-size:18px}
+.feedback.ok{color:var(--green)} .feedback.bad{color:var(--red)}
+
+/* ---------- leaderboard ---------- */
+.board h2{margin:0 0 4px;font-size:20px;display:flex;align-items:center;gap:8px}
+.board .sub{color:var(--muted);font-size:13px;margin-bottom:14px}
+.board ol{list-style:none;margin:0;padding:0}
+.board li{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center;padding:10px 10px;border-radius:10px;font-size:16px}
+.board li:nth-child(odd){background:rgba(255,255,255,.03)}
+.board li .r{font-family:'JetBrains Mono',monospace;color:var(--muted);font-weight:700}
+.board li .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board li .s{font-family:'JetBrains Mono',monospace;font-weight:700}
+.board li.gold{background:linear-gradient(90deg,rgba(255,183,3,.22),rgba(255,183,3,.04))}
+.board li.gold .r{color:var(--amber)}
+.board li.me{outline:2px solid var(--amber);outline-offset:-2px}
+.board li.live .n::after{content:" · playing";color:var(--amber);font-size:12px}
+.board li.empty{display:block;color:var(--muted);font-size:14px;padding:10px}
+.legend{margin-top:16px;border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:13px;line-height:1.6}
+.legend b{color:var(--ink)}
+
+/* ---------- cameo overlay ---------- */
+.cameo{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(4,10,18,0);pointer-events:none;transition:background .4s}
+.cameo.show{background:rgba(4,10,18,.78);pointer-events:auto;cursor:pointer}
+.cameo .stage{display:flex;align-items:center;gap:18px;max-width:900px;width:100%;padding:0 20px 30px;transform:translateY(110%);transition:transform .45s cubic-bezier(.2,.9,.3,1.2)}
+.cameo.show .stage{transform:none}
+.cameo .guywrap{flex:0 0 auto;width:280px}
+.cameo .bubble{flex:1;font-size:30px}
+@media (max-width:640px){.cameo .stage{flex-direction:column;gap:20px}.cameo .guywrap{width:200px;order:2}.cameo .bubble{font-size:22px}.cameo .bubble::before{left:50%;top:auto;bottom:-16px;border:10px solid transparent;border-top:16px solid #fff;border-bottom:0;transform:translateX(-50%)}}
+.tap{color:var(--muted);font-size:13px;text-align:center;position:absolute;bottom:8px;left:0;right:0;opacity:0;transition:opacity .3s}
+.cameo.done .tap{opacity:1}
+
+/* ---------- character animation ---------- */
+.guy .eyes{transform-box:fill-box;transform-origin:center;animation:blink 4.2s infinite}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+.guy .hand{transform-box:fill-box;transform-origin:center;animation:jab 1.4s ease-in-out infinite}
+.talking .guy .hand{animation-duration:.7s}
+@keyframes jab{0%,100%{transform:scale(1)}50%{transform:scale(1.14) translateY(-3px)}}
+.guy .headgrp{transform-box:fill-box;transform-origin:50% 90%}
+.talking .guy .headgrp{animation:bob .45s ease-in-out infinite alternate}
+@keyframes bob{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}
+.guy .brow{transition:transform .2s}
+.talking .guy .brow-r{transform:translateY(-5px)}
+/* ---------- song ---------- */
+.hdrbtns{display:flex;gap:8px}
+.singbtn{margin-top:14px;background:transparent;border:2px dashed var(--amber);color:var(--amber);border-radius:12px;padding:10px 16px;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.singbtn:hover{background:rgba(255,183,3,.1)}
+.cameo.singing .tap{opacity:1}
+.cameo.singing .guywrap{animation:dance .42s ease-in-out infinite alternate}
+@keyframes dance{from{transform:rotate(-5deg) translateY(0)}to{transform:rotate(5deg) translateY(-14px)}}
+.cameo.singing .bubble::after{content:"♪";position:absolute;right:14px;top:6px;font-size:22px;color:var(--amber);animation:caret .5s steps(1) infinite}
+.note{position:fixed;z-index:60;font-size:28px;color:var(--amber);pointer-events:none;animation:floatup 2.4s ease-out forwards}
+@keyframes floatup{from{opacity:1;transform:translateY(0) rotate(0)}to{opacity:0;transform:translateY(-260px) rotate(30deg)}}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:0 20px 24px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><div class="box"></div>The EY Global Trade HS code <span>Challenge</span></div>
+  <div class="hdrbtns">
+    <button class="iconbtn" id="musicBtn" title="Toggle background music">🎵 Music off</button>
+    <button class="iconbtn" id="soundBtn" title="Toggle voice">🔊 Voice on</button>
+  </div>
+</header>
+
+<div class="layout">
+  <main>
+    <!-- START / LOBBY -->
+    <section class="card" id="lobby">
+      <div class="intro">
+        <div class="guywrap" id="introGuy"></div>
+        <div>
+          <div class="bubble"><span id="introText"></span><span class="caret"></span></div>
+          <form class="nameform" id="nameForm" autocomplete="off">
+            <label for="nameInput">Enter your name to start classifying</label>
+            <div class="row">
+              <input type="text" id="nameInput" maxlength="20" placeholder="Your name" required>
+              <button class="btn" type="submit">Start ▸</button>
+            </div>
+            <div class="hint">50 levels. Pick the right code out of 3. Each level is harder: chapters (2-digit), then headings (4-digit), then subheadings (6-digit). One wrong answer and you're out. Keys <b>1</b>, <b>2</b> and <b>3</b> work too.</div>
+            <button type="button" class="singbtn" id="singBtn">🎤 Make him sing the HS Code Song</button>
+          </form>
+          <div id="result" class="result hidden"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME -->
+    <section class="card hidden" id="game">
+      <div class="topline">
+        <div class="lvl" id="lvl">Level 1 <small>/ 50</small></div>
+        <div class="tier c" id="tier">Chapter · 2-digit</div>
+      </div>
+      <div class="progress"><i id="bar"></i></div>
+      <div class="prompt" id="prompt">Which HS chapter covers:</div>
+      <div class="desc" id="desc"></div>
+      <div class="opts" id="opts"></div>
+      <div class="feedback" id="feedback"></div>
+    </section>
+  </main>
+
+  <aside class="card board">
+    <h2>🏆 Leaderboard</h2>
+    <div class="sub" id="boardMode">Levels cleared</div>
+    <ol id="boardList"></ol>
+    <div class="legend">
+      <b>Levels 1–15:</b> HS chapters<br>
+      <b>Levels 16–35:</b> 4-digit headings<br>
+      <b>Levels 36–50:</b> 6-digit subheadings
+    </div>
+  </aside>
+</div>
+
+<footer>Based on the Harmonized System, 2022 edition. National tariff lines (8+ digits) are not used.</footer>
+
+<!-- CAMEO OVERLAY -->
+<div class="cameo" id="cameo">
+  <div class="stage">
+    <div class="guywrap" id="cameoGuy"></div>
+    <div class="bubble"><span id="cameoText"></span></div>
+  </div>
+  <div class="tap" id="tapText">click to continue</div>
+</div>
+
+<script>
+/* ================= CONFIG ================= */
+const CONFIG = {
+  SUPABASE_URL: "",       // e.g. "https://abcd1234.supabase.co"  (leave empty = leaderboard per browser)
+  SUPABASE_ANON_KEY: "",  // the project's public anon key
+  BOARD_SIZE: 10
+};
+
+/* ================= QUESTIONS (HS 2022) =================
+   t: c = chapter (2-digit), h = heading (4-digit), s = subheading (6-digit)
+   a: correct code, w: two wrong answers                                  */
+const Q = [
+  // ---- Levels 1–15: Chapters ----
+  {t:"c", d:"Live animals", a:"01", w:["02","03"]},
+  {t:"c", d:"Coffee, tea, maté and spices", a:"09", w:["21","08"]},
+  {t:"c", d:"Pharmaceutical products", a:"30", w:["29","38"]},
+  {t:"c", d:"Nuclear reactors, boilers, machinery and mechanical appliances; parts thereof", a:"84", w:["85","90"]},
+  {t:"c", d:"Vehicles other than railway or tramway rolling stock, and parts and accessories thereof", a:"87", w:["86","88"]},
+  {t:"c", d:"Plastics and articles thereof", a:"39", w:["40","38"]},
+  {t:"c", d:"Iron and steel", a:"72", w:["73","76"]},
+  {t:"c", d:"Toys, games and sports requisites; parts and accessories thereof", a:"95", w:["96","94"]},
+  {t:"c", d:"Beverages, spirits and vinegar", a:"22", w:["20","21"]},
+  {t:"c", d:"Furniture; bedding, mattresses, cushions; luminaires and lighting fittings; prefabricated buildings", a:"94", w:["44","95"]},
+  {t:"c", d:"Optical, photographic, cinematographic, measuring, checking, precision, medical or surgical instruments and apparatus", a:"90", w:["85","91"]},
+  {t:"c", d:"Articles of apparel and clothing accessories, knitted or crocheted", a:"61", w:["62","63"]},
+  {t:"c", d:"Organic chemicals", a:"29", w:["28","38"]},
+  {t:"c", d:"Rubber and articles thereof", a:"40", w:["39","64"]},
+  {t:"c", d:"Ores, slag and ash", a:"26", w:["25","27"]},
+
+  // ---- Levels 16–35: Headings ----
+  {t:"h", d:"Wine of fresh grapes, including fortified wines; grape must", a:"2204", w:["2206","2208"]},
+  {t:"h", d:"Motor cars and other motor vehicles principally designed for the transport of persons (other than those of heading for 10 or more persons), including station wagons and racing cars", a:"8703", w:["8702","8704"]},
+  {t:"h", d:"Automatic data-processing machines and units thereof; magnetic or optical readers", a:"8471", w:["8473","8517"]},
+  {t:"h", d:"Telephone sets, including smartphones and other telephones for cellular networks or for other wireless networks", a:"8517", w:["8525","8471"]},
+  {t:"h", d:"Bananas, including plantains, fresh or dried", a:"0803", w:["0804","0805"]},
+  {t:"h", d:"Coffee, whether or not roasted or decaffeinated; coffee husks and skins; coffee substitutes containing coffee", a:"0901", w:["0902","2101"]},
+  {t:"h", d:"Men's or boys' suits, ensembles, jackets, blazers, trousers and shorts, NOT knitted or crocheted", a:"6203", w:["6103","6204"]},
+  {t:"h", d:"Medicaments consisting of mixed or unmixed products, put up in measured doses or in forms or packings for retail sale", a:"3004", w:["3003","3002"]},
+  {t:"h", d:"Other footwear with outer soles and uppers of rubber or plastics (not waterproof footwear)", a:"6402", w:["6401","6403"]},
+  {t:"h", d:"Electric accumulators, including separators therefor", a:"8507", w:["8506","8504"]},
+  {t:"h", d:"Self-propelled bulldozers, angledozers, graders, levellers, scrapers, mechanical shovels, excavators and road rollers", a:"8429", w:["8430","8426"]},
+  {t:"h", d:"Unwrought aluminium", a:"7601", w:["7604","7602"]},
+  {t:"h", d:"Portland cement, aluminous cement, slag cement, supersulphate cement and similar hydraulic cements", a:"2523", w:["2522","6810"]},
+  {t:"h", d:"Petroleum oils and oils obtained from bituminous minerals, crude", a:"2709", w:["2710","2711"]},
+  {t:"h", d:"Diamonds, whether or not worked, but not mounted or set", a:"7102", w:["7103","7113"]},
+  {t:"h", d:"Wrist-watches, pocket-watches and other watches, with case of precious metal or of metal clad with precious metal", a:"9101", w:["9102","9105"]},
+  {t:"h", d:"Monitors and projectors, not incorporating television reception apparatus; reception apparatus for television", a:"8528", w:["8525","8521"]},
+  {t:"h", d:"Toilet paper, handkerchiefs, tissues and towels of paper, in rolls of a width not exceeding 36 cm or cut to size", a:"4818", w:["4803","4823"]},
+  {t:"h", d:"Electric water heaters, hair dryers, electric smoothing irons, microwave ovens and other electrothermic domestic appliances", a:"8516", w:["8509","8419"]},
+  {t:"h", d:"Insecticides, rodenticides, fungicides, herbicides, disinfectants and similar products, put up for retail sale", a:"3808", w:["3824","2930"]},
+
+  // ---- Levels 36–50: Subheadings ----
+  {t:"s", d:"Electric accumulators: lithium-ion", a:"8507.60", w:["8507.50","8507.80"]},
+  {t:"s", d:"Smartphones", a:"8517.13", w:["8517.14","8517.62"]},
+  {t:"s", d:"Portable automatic data-processing machines, weighing not more than 10 kg, consisting of at least a CPU, a keyboard and a display (laptops)", a:"8471.30", w:["8471.41","8471.50"]},
+  {t:"s", d:"Frozen meat of bovine animals, boneless", a:"0202.30", w:["0201.30","0202.20"]},
+  {t:"s", d:"Coffee, not roasted, not decaffeinated", a:"0901.11", w:["0901.12","0901.21"]},
+  {t:"s", d:"Sparkling wine", a:"2204.10", w:["2204.21","2206.00"]},
+  {t:"s", d:"Whiskies", a:"2208.30", w:["2208.20","2208.40"]},
+  {t:"s", d:"T-shirts, singlets and other vests, knitted or crocheted, of cotton", a:"6109.10", w:["6109.90","6205.20"]},
+  {t:"s", d:"Black tea (fermented) and partly fermented tea, in immediate packings of a content not exceeding 3 kg", a:"0902.30", w:["0902.40","0902.10"]},
+  {t:"s", d:"Passenger motor cars with only a spark-ignition internal combustion piston engine, cylinder capacity exceeding 1,500 cc but not exceeding 3,000 cc", a:"8703.23", w:["8703.22","8703.32"]},
+  {t:"s", d:"Passenger motor vehicles with only an electric motor for propulsion", a:"8703.80", w:["8703.60","8703.40"]},
+  {t:"s", d:"Unmanned aircraft designed for remote-controlled flight only, maximum take-off weight more than 250 g but not more than 7 kg", a:"8806.22", w:["8806.92","8806.21"]},
+  {t:"s", d:"Jerseys, pullovers, cardigans and similar articles, knitted or crocheted, of Kashmir (cashmere) goats", a:"6110.12", w:["6110.11","6110.19"]},
+  {t:"s", d:"Turbo-jets of a thrust exceeding 25 kN", a:"8411.12", w:["8411.11","8411.22"]},
+  {t:"s", d:"Photovoltaic cells assembled in modules or made up into panels", a:"8541.43", w:["8541.42","8541.41"]}
+];
+const TOTAL = Q.length;
+const TIERS = {
+  c:{label:"Chapter · 2-digit",    prompt:"Which HS chapter covers:"},
+  h:{label:"Heading · 4-digit",    prompt:"Which 4-digit HS heading covers:"},
+  s:{label:"Subheading · 6-digit", prompt:"Which 6-digit HS subheading covers:"}
+};
+
+/* ================= HELPERS ================= */
+const $ = s => document.querySelector(s);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shuffle = a => { a = a.slice(); for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+const ls = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v==null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+
+/* ================= CHARACTER ================= */
+function characterSVG(){
+  return `
+<svg class="guy" viewBox="0 0 300 380" xmlns="http://www.w3.org/2000/svg" aria-label="Cartoon trade consultant pointing at you">
+  <!-- body / suit -->
+  <path d="M30 380 C36 300 86 262 150 262 C214 262 264 300 270 380 Z" fill="#1f3b63"/>
+  <path d="M120 264 L150 336 L180 264 Z" fill="#ffffff"/>
+  <path d="M120 264 L150 336 L128 312 L104 278 Z" fill="#17304f"/>
+  <path d="M180 264 L150 336 L172 312 L196 278 Z" fill="#17304f"/>
+  <path d="M144 274 L156 274 L161 338 L150 352 L139 338 Z" fill="#e63946"/>
+  <path d="M142 264 L158 264 L155 278 L145 278 Z" fill="#b52a35"/>
+  <!-- neck -->
+  <rect x="132" y="214" width="36" height="54" rx="12" fill="#e8b48f"/>
+  <g class="headgrp">
+    <!-- ears -->
+    <circle cx="83" cy="150" r="15" fill="#e8b48f"/>
+    <circle cx="217" cy="150" r="15" fill="#e8b48f"/>
+    <!-- head -->
+    <ellipse cx="150" cy="145" rx="68" ry="80" fill="#f2c29b"/>
+    <!-- hair -->
+    <path d="M82 138 C74 72 116 50 152 52 C198 52 228 82 218 138 C212 112 198 98 178 94 C152 106 118 100 98 112 C90 118 86 126 82 138Z" fill="#3b2a20"/>
+    <!-- brows -->
+    <path class="brow brow-l" d="M102 110 Q120 101 138 110" stroke="#3b2a20" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <path class="brow brow-r" d="M162 108 Q180 99 198 108" stroke="#3b2a20" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <!-- eyes -->
+    <g class="eyes">
+      <circle cx="120" cy="138" r="6.5" fill="#1b1b1b"/><circle cx="122" cy="136" r="2" fill="#fff"/>
+      <circle cx="180" cy="138" r="6.5" fill="#1b1b1b"/><circle cx="182" cy="136" r="2" fill="#fff"/>
+    </g>
+    <!-- glasses -->
+    <rect x="97" y="121" width="46" height="35" rx="11" stroke="#1b2a3a" stroke-width="4" fill="rgba(255,255,255,.14)"/>
+    <rect x="157" y="121" width="46" height="35" rx="11" stroke="#1b2a3a" stroke-width="4" fill="rgba(255,255,255,.14)"/>
+    <path d="M143 135 Q150 129 157 135" stroke="#1b2a3a" stroke-width="4" fill="none"/>
+    <!-- nose -->
+    <path d="M150 148 Q141 170 149 175 Q156 177 159 172" stroke="#cf956c" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <!-- cheeks -->
+    <ellipse cx="108" cy="176" rx="12" ry="7" fill="#ef8f8f" opacity=".35"/>
+    <ellipse cx="192" cy="176" rx="12" ry="7" fill="#ef8f8f" opacity=".35"/>
+    <!-- mouth -->
+    <path class="mouth-closed" d="M128 194 Q150 210 172 194" stroke="#7a2d2d" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+    <g class="mouth-open" style="display:none">
+      <ellipse class="mo" cx="150" cy="198" rx="16" ry="8" fill="#5b1620"/>
+      <ellipse class="tongue" cx="150" cy="203" rx="9" ry="3.5" fill="#e5737f"/>
+      <rect class="teeth" x="139" y="190" width="22" height="5" rx="2" fill="#ffffff"/>
+    </g>
+  </g>
+  <!-- pointing hand, finger aimed at the viewer -->
+  <g class="hand">
+    <circle cx="218" cy="316" r="36" fill="#17304f"/>
+    <circle cx="218" cy="312" r="29" fill="#ffffff"/>
+    <rect x="186" y="280" width="64" height="58" rx="24" fill="#f2c29b" stroke="#cf956c" stroke-width="2.5"/>
+    <path d="M194 314 H238 M196 326 H236" stroke="#cf956c" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M189 300 Q204 292 220 304" stroke="#cf956c" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <circle cx="218" cy="286" r="18" fill="#f7cfae" stroke="#cf956c" stroke-width="2.5"/>
+    <ellipse cx="218" cy="280" rx="9" ry="6.5" fill="#fde6d6" stroke="#e7b896" stroke-width="1.5"/>
+  </g>
+</svg>`;
+}
+
+class Guy {
+  constructor(root){
+    this.root = root;
+    root.innerHTML = characterSVG();
+    this.closed = root.querySelector(".mouth-closed");
+    this.open   = root.querySelector(".mouth-open");
+    this.mo     = root.querySelector(".mo");
+    this.tongue = root.querySelector(".tongue");
+    this.teeth  = root.querySelector(".teeth");
+    this.timer  = null;
+  }
+  mouth(n){
+    if (n <= 0){ this.closed.style.display = ""; this.open.style.display = "none"; return; }
+    this.closed.style.display = "none"; this.open.style.display = "";
+    const ry = 3 + n * 4.5, rx = 11 + n * 2.6;
+    this.mo.setAttribute("ry", ry); this.mo.setAttribute("rx", rx);
+    this.tongue.setAttribute("cy", 198 + ry - 3.5);
+    this.teeth.setAttribute("y", 198 - ry + 0.5);
+    this.teeth.setAttribute("width", rx * 1.3); this.teeth.setAttribute("x", 150 - rx * 0.65);
+  }
+  /* types text into el while the lips move; resolves when done */
+  say(el, text, voiceOpts){
+    this.stop();
+    this.lastSpeech = speak(text, voiceOpts);
+    const host = this.root.closest(".card, .cameo") || this.root;
+    this.host = host;
+    host.classList.add("talking");
+    el.textContent = "";
+    let i = 0;
+    return new Promise(res => {
+      this.res = res;
+      this.timer = setInterval(() => {
+        if (i >= text.length){ this.stop(); return; }
+        const ch = text[i++];
+        el.textContent += ch;
+        if (/[aeiouyàáâäèéêëìíîïòóôöùúûü]/i.test(ch)) this.mouth(1.8 + Math.random() * 1.2);
+        else if (/[a-z0-9]/i.test(ch))               this.mouth(0.5 + Math.random() * 0.9);
+        else                                        this.mouth(0);
+      }, 48);
+    });
+  }
+  stop(){
+    clearInterval(this.timer); this.mouth(0);
+    if (this.host) this.host.classList.remove("talking");
+    const r = this.res; this.res = null; if (r) r();
+  }
+}
+
+/* ================= VOICE ================= */
+let soundOn = ls.get("hs_sound", true);
+function updSoundBtn(){ $("#soundBtn").textContent = soundOn ? "🔊 Voice on" : "🔇 Voice off"; }
+/* resolves when the line has been spoken (or straight away when voice is off) */
+function speak(text, o = {}){
+  return new Promise(res => {
+    if (!soundOn || !("speechSynthesis" in window)) return res();
+    let done = false; const fin = () => { if (!done){ done = true; res(); } };
+    try{
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-GB"; u.rate = o.rate || 1.05; u.pitch = o.pitch || 0.95;
+      u.onend = fin; u.onerror = fin;
+      setTimeout(fin, 1500 + text.length * 90);   // safety net if the browser never fires onend
+      speechSynthesis.speak(u);
+    }catch(e){ fin(); }
+  });
+}
+$("#soundBtn").addEventListener("click", () => {
+  soundOn = !soundOn; ls.set("hs_sound", soundOn); updSoundBtn();
+  if (!soundOn && "speechSynthesis" in window) speechSynthesis.cancel();
+});
+updSoundBtn();
+
+/* ================= MUSIC: a very stupid kazoo polka (Web Audio, no files) ================= */
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const SONG_BARS = [
+  // [melody (8 eighth notes, null = rest), bass root, chord]
+  [[72,null,72,74,76,null,72,null], 48, [60,64,67]],   // C
+  [[74,null,71,null,67,null,null,null], 43, [59,62,67]], // G
+  [[69,null,69,71,72,null,76,null], 45, [60,64,69]],   // Am
+  [[77,null,76,null,74,null,72,null], 41, [60,65,69]], // F
+  [[72,72,72,74,76,76,79,null], 48, [60,64,67]],       // C
+  [[79,null,77,null,74,null,71,null], 43, [59,62,67]], // G
+  [[77,76,74,72,74,null,71,null], 43, [59,62,65]],     // G7
+  [[72,null,67,null,72,null,null,null], 48, [60,64,67]]// C
+];
+const Music = {
+  ctx:null, master:null, playing:false, step:0, next:0, timer:null, noiseBuf:null, bpm:140, baseVol:0.16,
+  init(){
+    if (this.ctx) return;
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    this.ctx = new C();
+    this.master = this.ctx.createGain(); this.master.gain.value = this.baseVol; this.master.connect(this.ctx.destination);
+    const len = this.ctx.sampleRate * 0.3; this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = this.noiseBuf.getChannelData(0); for (let i=0;i<len;i++) d[i] = Math.random()*2-1;
+  },
+  start(){
+    this.init(); if (!this.ctx) return;
+    this.ctx.resume();
+    if (this.playing) return;
+    this.playing = true; this.step = 0; this.next = this.ctx.currentTime + 0.06;
+    this.timer = setInterval(() => this.schedule(), 25);
+  },
+  stop(){ this.playing = false; clearInterval(this.timer); },
+  volume(v){ if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.2); },
+  schedule(){
+    const dt = 60 / this.bpm / 2;
+    while (this.next < this.ctx.currentTime + 0.15){ this.play(this.step, this.next, dt); this.next += dt; this.step = (this.step + 1) % 64; }
+  },
+  play(step, t, dt){
+    const [mel, root, chord] = SONG_BARS[Math.floor(step / 8)], s = step % 8;
+    const m = mel[s];
+    if (m != null){ const hold = (s < 7 && mel[s+1] == null) ? 2 : 1; this.kazoo(m, t, dt * hold * 0.92); }
+    if (s === 0 || s === 4){ this.tone(s === 0 ? root : root + 7, t, dt * 0.9, "triangle", 0.55); this.kick(t); }
+    if (s === 2 || s === 6){ chord.forEach(n => this.tone(n, t, dt * 0.45, "square", 0.06)); this.snare(t); }
+    if (step === 62) this.boing(t);
+  },
+  kazoo(m, t, d){
+    const c = this.ctx, f = mtof(m), o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(),
+          bp = c.createBiquadFilter(), g = c.createGain();
+    o.type = "sawtooth"; o.frequency.value = f;
+    lfo.frequency.value = 6.5; lg.gain.value = f * 0.025; lfo.connect(lg).connect(o.frequency);
+    bp.type = "bandpass"; bp.frequency.value = 1200; bp.Q.value = 1.8;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.55, t + 0.02);
+    g.gain.setValueAtTime(0.55, t + d * 0.8); g.gain.linearRampToValueAtTime(0, t + d);
+    o.connect(bp).connect(g).connect(this.master);
+    o.start(t); lfo.start(t); o.stop(t + d + 0.03); lfo.stop(t + d + 0.03);
+  },
+  tone(m, t, d, type, vol){
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = mtof(m);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.02);
+  },
+  kick(t){
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.16);
+  },
+  snare(t){
+    const c = this.ctx, n = c.createBufferSource(), hp = c.createBiquadFilter(), g = c.createGain();
+    n.buffer = this.noiseBuf; hp.type = "highpass"; hp.frequency.value = 1800;
+    g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    n.connect(hp).connect(g).connect(this.master); n.start(t); n.stop(t + 0.12);
+  },
+  boing(t){
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(950, t + 0.3);
+    g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.36);
+  }
+};
+let musicOn = false;
+function updMusicBtn(){ $("#musicBtn").textContent = musicOn ? "🎵 Music on" : "🎵 Music off"; }
+$("#musicBtn").addEventListener("click", () => {
+  musicOn = !musicOn; ls.set("hs_music", musicOn); updMusicBtn();
+  if (musicOn) Music.start(); else if (!singing) Music.stop();
+});
+updMusicBtn();
+// browsers only allow sound after a click, so music remembered as "on" starts at the first click
+if (ls.get("hs_music", false)){
+  document.addEventListener("pointerdown", () => { if (!musicOn){ musicOn = true; updMusicBtn(); Music.start(); } }, { once:true });
+}
+
+/* ================= THE HS CODE SONG (lyrics + silly pitches) ================= */
+const SONG = [
+  ["Ladies and gentlemen... the HS Code Song!", 1.0],
+  ["I've got a container from far, far away,", 1.3],
+  ["customs wants a code and they want it today!", 0.8],
+  ["Is it a banana? Oh-eight-oh-three!", 1.6],
+  ["Is it a drone? Please don't ask me!", 0.6],
+  ["H! S! Six little digits of love!", 1.7],
+  ["Sent by the World Customs Organization above!", 1.0],
+  ["Chapter, heading, subheading, la la la,", 1.4],
+  ["General Interpretative Rule One, ooh la la!", 0.7],
+  ["My grandma asked me what I do,", 1.2],
+  ["I said: I classify socks. Six-one-one-five, woo!", 0.8],
+  ["She said: that's lovely, now pass the cheese.", 1.3],
+  ["Oh-four-oh-six! Yes please!", 1.9],
+  ["Is it a toy, or a sports requisite?", 0.9],
+  ["The Explanatory Notes say: deal with it!", 1.2],
+  ["So if you love me, don't send me a rose...", 0.75],
+  ["Send me a Binding Tariff Information. Thank you, goodnight!", 1.5]
+];
+let singing = false, stopSong = false;
+function spawnNote(){
+  const n = document.createElement("span");
+  n.className = "note"; n.textContent = ["♪","♫","♬","🎺"][Math.floor(Math.random()*4)];
+  n.style.left = (15 + Math.random() * 70) + "vw"; n.style.top = (55 + Math.random() * 30) + "vh";
+  document.body.appendChild(n); setTimeout(() => n.remove(), 2500);
+}
+async function sing(){
+  if (singing) return;
+  singing = true; stopSong = false;
+  Music.start(); Music.volume(soundOn ? 0.09 : Music.baseVol);
+  const ov = $("#cameo"), el = $("#cameoText");
+  $("#tapText").textContent = "click to stop the madness";
+  ov.classList.add("show", "singing");
+  const halt = () => { stopSong = true; cameoGuy.stop(); if ("speechSynthesis" in window) speechSynthesis.cancel(); };
+  ov.addEventListener("click", halt);
+  const notes = setInterval(spawnNote, 450);
+  await wait(450);
+  for (const [line, pitch] of SONG){
+    if (stopSong) break;
+    await cameoGuy.say(el, line, { pitch, rate: 1.1 });
+    if (stopSong) break;
+    await cameoGuy.lastSpeech;
+    await wait(soundOn ? 200 : 900);
+  }
+  if (!stopSong) await wait(1200);
+  clearInterval(notes);
+  ov.removeEventListener("click", halt);
+  ov.classList.remove("show", "singing", "done");
+  $("#tapText").textContent = "click to continue";
+  Music.volume(Music.baseVol);
+  if (!musicOn) Music.stop();
+  singing = false;
+  await wait(450);
+}
+$("#singBtn").addEventListener("click", sing);
+
+/* ================= LEADERBOARD STORE ================= */
+const Store = {
+  shared: !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY),
+  headers(){ return { apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: "Bearer " + CONFIG.SUPABASE_ANON_KEY, "Content-Type": "application/json" }; },
+  best(rows){
+    const m = new Map();
+    for (const r of rows){
+      const k = r.name.trim().toLowerCase();
+      const cur = m.get(k);
+      if (!cur || r.score > cur.score || (r.score === cur.score && r.t < cur.t)) m.set(k, r);
+    }
+    return [...m.values()].sort((a,b) => b.score - a.score || a.t - b.t);
+  },
+  async load(){
+    if (this.shared){
+      try{
+        const url = `${CONFIG.SUPABASE_URL}/rest/v1/leaderboard?select=name,score,created_at&order=score.desc,created_at.asc&limit=500`;
+        const res = await fetch(url, { headers: this.headers() });
+        if (!res.ok) throw new Error(res.status);
+        const rows = await res.json();
+        return this.best(rows.map(r => ({ name: r.name, score: r.score, t: Date.parse(r.created_at) || 0 })));
+      }catch(e){ console.warn("Shared leaderboard unavailable, using local", e); }
+    }
+    return this.best(ls.get("hs_board", []));
+  },
+  async save(name, score){
+    const local = ls.get("hs_board", []);
+    local.push({ name, score, t: Date.now() });
+    ls.set("hs_board", local);
+    if (this.shared){
+      try{
+        await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/leaderboard`, {
+          method: "POST", keepalive: true,
+          headers: { ...this.headers(), Prefer: "return=minimal" },
+          body: JSON.stringify({ name, score })
+        });
+      }catch(e){ console.warn("Could not save to shared leaderboard", e); }
+    }
+  }
+};
+
+let board = [];
+async function refreshBoard(){ board = await Store.load(); renderBoard(); }
+function renderBoard(){
+  let rows = board.slice();
+  if (state.playing && state.score > 0){
+    const k = state.name.toLowerCase();
+    const idx = rows.findIndex(r => r.name.toLowerCase() === k);
+    if (idx === -1) rows.push({ name: state.name, score: state.score, t: Infinity, live: true });
+    else if (state.score > rows[idx].score) rows[idx] = { ...rows[idx], score: state.score, live: true };
+    rows.sort((a,b) => b.score - a.score || a.t - b.t);
+  }
+  rows = rows.slice(0, CONFIG.BOARD_SIZE);
+  $("#boardMode").textContent = (Store.shared ? "Global" : "This browser") + " · levels cleared";
+  const me = (state.name || "").toLowerCase();
+  $("#boardList").innerHTML = rows.length ? rows.map((r,i) => `
+    <li class="${i===0?"gold":""} ${me && r.name.toLowerCase()===me?"me":""} ${r.live?"live":""}">
+      <span class="r">${i===0?"👑":i+1}</span><span class="n">${esc(r.name)}</span><span class="s">${r.score}</span>
+    </li>`).join("") : `<li class="empty">No scores yet. Be the first nerd on the board.</li>`;
+}
+
+/* ================= GAME STATE ================= */
+const state = { name:"", i:0, score:0, playing:false, locked:false, topScore:0, topName:null, announced:false, saved:false };
+const introGuy = new Guy($("#introGuy"));
+const cameoGuy = new Guy($("#cameoGuy"));
+
+async function cameo(text){
+  const ov = $("#cameo");
+  ov.classList.remove("done");
+  ov.classList.add("show");
+  $("#cameoText").textContent = "";
+  await wait(420);
+  await cameoGuy.say($("#cameoText"), text);
+  ov.classList.add("done");
+  await Promise.race([wait(2600), new Promise(r => ov.addEventListener("click", r, { once:true }))]);
+  ov.classList.remove("show", "done");
+  await wait(450);
+}
+
+function showLobby(){
+  $("#game").classList.add("hidden");
+  $("#lobby").classList.remove("hidden");
+}
+
+async function intro(){
+  showLobby();
+  $("#nameInput").value = ls.get("hs_name", "");
+  await wait(500);
+  await introGuy.say($("#introText"), "Do you think you know HS codes well?");
+  $("#nameForm").classList.add("show");
+  $("#nameInput").focus();
+}
+
+$("#nameForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("#nameInput").value.trim().replace(/\s+/g, " ").slice(0, 20);
+  if (!name){ $("#nameInput").focus(); return; }
+  ls.set("hs_name", name);
+  startGame(name);
+});
+
+function startGame(name){
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  Object.assign(state, {
+    name, i:0, score:0, playing:true, locked:false, announced:false, saved:false,
+    topScore: board[0] ? board[0].score : 0,
+    topName:  board[0] ? board[0].name  : null
+  });
+  $("#result").classList.add("hidden");
+  $("#lobby").classList.add("hidden");
+  $("#game").classList.remove("hidden");
+  renderBoard();
+  showQ();
+}
+
+function showQ(){
+  const q = Q[state.i], tier = TIERS[q.t];
+  $("#lvl").innerHTML = `Level ${state.i + 1} <small>/ ${TOTAL}</small>`;
+  const tierEl = $("#tier"); tierEl.className = "tier " + q.t; tierEl.textContent = tier.label;
+  $("#prompt").textContent = tier.prompt;
+  $("#desc").textContent = q.d;
+  $("#bar").style.width = (state.i / TOTAL * 100) + "%";
+  $("#feedback").textContent = ""; $("#feedback").className = "feedback";
+  const opts = shuffle([q.a, ...q.w]);
+  $("#opts").innerHTML = opts.map((c,k) => `<button class="opt" data-code="${c}"><span class="k">${k+1}</span>${c}</button>`).join("");
+  $("#opts").querySelectorAll(".opt").forEach(b => b.addEventListener("click", () => answer(b)));
+  state.locked = false;
+}
+
+document.addEventListener("keydown", e => {
+  if (!state.playing || state.locked || $("#game").classList.contains("hidden")) return;
+  if (["1","2","3"].includes(e.key)){
+    const b = $("#opts").querySelectorAll(".opt")[+e.key - 1];
+    if (b) answer(b);
+  }
+});
+
+async function answer(btn){
+  if (state.locked) return;
+  state.locked = true;
+  const q = Q[state.i];
+  const all = [...$("#opts").querySelectorAll(".opt")];
+  all.forEach(b => b.disabled = true);
+  const right = all.find(b => b.dataset.code === q.a);
+  right.classList.add("right");
+
+  if (btn.dataset.code !== q.a){
+    btn.classList.add("wrong");
+    $("#feedback").className = "feedback bad";
+    $("#feedback").textContent = `Wrong. The right code was ${q.a}.`;
+    await wait(2200);
+    return endGame(false, q);
+  }
+
+  state.score = state.i + 1;
+  $("#feedback").className = "feedback ok";
+  $("#feedback").textContent = ["Correct!","Cleared customs ✓","Spot on!","Classified ✓","Nice one!"][Math.floor(Math.random()*5)];
+  $("#bar").style.width = (state.score / TOTAL * 100) + "%";
+  renderBoard();
+  await wait(850);
+
+  const msgs = [];
+  if (state.score === 5)  msgs.push("I hope you're not cheating. You can't use any sources, right?");
+  if (state.score === 15) msgs.push("Well, you reached level 15. You're a gigantic nerd.");
+  const alreadyTop = state.topName && state.topName.toLowerCase() === state.name.toLowerCase();
+  if (!state.announced && !alreadyTop && state.score > state.topScore){
+    state.announced = true;
+    msgs.push("Well done! You are now the top of the leaderboard.");
+  }
+  if (state.score === TOTAL) msgs.push("All 50 levels! You are officially an HS code legend. Customs should hire you.");
+  for (const m of msgs) await cameo(m);
+
+  if (state.score === TOTAL) return endGame(true);
+  state.i++;
+  showQ();
+}
+
+async function endGame(won, q){
+  state.playing = false;
+  if (!state.saved){ state.saved = true; await Store.save(state.name, state.score); }
+  await refreshBoard();
+  const r = $("#result");
+  r.className = "result" + (won ? " win" : "");
+  r.innerHTML = won
+    ? `🏆 <strong>${esc(state.name)}</strong>, you cleared all <b>${TOTAL}</b> levels. Unbeatable.`
+    : `Game over, <strong>${esc(state.name)}</strong>. You cleared <b>${state.score}</b> level${state.score===1?"":"s"}.<br>
+       Level ${state.i + 1}: “${esc(q.d)}” is <b>${q.a}</b>.`;
+  showLobby();
+  $("#nameForm").classList.add("show");
+  const line = won ? "Incredible. Nobody beats that."
+    : state.score >= 15 ? `Level ${state.score + 1} got you. Respectable nerd. Again?`
+    : state.score >= 5  ? `You cleared ${state.score} levels. Not bad. Fancy another go?`
+    : "Ouch. Customs says no. Do you really know HS codes well?";
+  introGuy.say($("#introText"), line);
+}
+
+// save an unfinished run if the page is closed mid-game
+window.addEventListener("pagehide", () => {
+  if (state.playing && !state.saved && state.score > 0){ state.saved = true; Store.save(state.name, state.score); }
+});
+
+/* ================= BOOT ================= */
+refreshBoard().then(intro);
+</script>
+</body>
+</html>
